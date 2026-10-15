@@ -1,16 +1,14 @@
-import { createSignal, createMemo } from 'solid-js';
+import { createSignal, createEffect, on } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { Issues, Time, Settings } from './sections';
-import { Tooltip, Icon } from './ui';
-import {
-  loadUsers,
-  loadIssues,
-  loadTimeEntries,
-  fetchIssuesByIds,
-} from './api';
+import { Icon } from './ui';
+import Notification from './ui/Notification';
+import { loadUsers, loadIssues, loadTimeEntries, fetchIssuesByIds } from './api';
 import useStore, { storage } from './store';
 import RefreshIcon from '@/assets/Refresh';
-import DownloadIcon from '@/assets/Download';
-import { arrayToCSV, downloadCSV } from './utils';
+import { downloadCSV } from './utils';
+import { getMonthRange } from './utils/datetime';
+import { createTimesheet } from './utils/timesheet';
 
 const tabs = [
   { name: 'Issues', component: Issues },
@@ -19,166 +17,145 @@ const tabs = [
 ];
 
 function App() {
-  const [store, { setStore, setLoading, setLoaded }] = useStore();
-  const month = store.currentMonth;
+  const [store, { setStore, setLoading, setErrors }] = useStore();
   const [tab, setTab] = createSignal('Issues');
-  const activeTab = createMemo(() => tabs.find((t) => t.name === tab()));
+  const [operation, setOperation] = createSignal('');
+  let lastTimeAttempt = null;
 
-  async function refresh() {
+  async function refresh(timeOnly = false) {
+    if (store.loading || !store.initialized || !store.sites.length) return;
     setLoading(true);
+    setOperation(timeOnly ? 'time' : 'refresh');
+    setErrors([]);
+    setStore('notice', null);
+    const sites = store.sites.map((site) => ({ ...site }));
+    const month = store.selectedMonth;
     try {
-      let users = store.sites.map((site) => site.user);
-      if (!users.length) {
-        users = await loadUsers(store.sites);
-      }
-      const issues = await loadIssues(store.sites, users);
-      const timeEntries = await loadTimeEntries(
-        store.sites,
-        month.from,
-        month.to
-      );
-      const lastRefresh = Date.now();
-      const newStore = {
-        sites: store.sites.map((site, index) => ({
+      const { from, to } = getMonthRange(month);
+      const users = timeOnly ? sites.map((site) => site.user) : await loadUsers(sites);
+      const [issues, timeEntries] = await Promise.all([
+        timeOnly ? sites.map((site) => site.issues) : loadIssues(sites, users),
+        loadTimeEntries(sites, from, to),
+      ]);
+      const updated = {
+        sites: sites.map((site, index) => ({
           ...site,
           user: users[index],
           issues: issues[index],
           timeEntries: timeEntries[index],
         })),
-        lastRefresh,
+        timeMonth: month,
+        ...(!timeOnly && { lastRefresh: Date.now() }),
       };
-      storage.set(newStore);
-      setStore({
-        ...newStore,
-        loaded: true,
-        loading: false,
-        errors: [],
+      await storage.set(updated);
+      setStore({ ...updated, loaded: true });
+      if (!timeOnly) setStore('notice', { kind: 'success', message: 'Redmine data refreshed.' });
+    } catch (error) {
+      setErrors([error]);
+    } finally {
+      setOperation('');
+      setLoading(false);
+    }
+  }
+
+  // Only Time follows the selected month. Busy completion is a dependency so
+  // opening Time during another operation cannot strand an unloaded month.
+  // One automatic attempt per visit/month avoids retry loops after API failures.
+  createEffect(on(
+    [tab, () => store.selectedMonth, () => store.initialized, () => store.loading, () => store.timeMonth],
+    ([active, month, ready, busy, cachedMonth]) => {
+      if (active !== 'Time') { lastTimeAttempt = null; return; }
+      if (ready && !busy && store.sites.length && cachedMonth !== month && lastTimeAttempt !== month) {
+        lastTimeAttempt = month;
+        void refresh(true);
+      }
+    }
+  ));
+
+  function changeMonth(value) {
+    if (store.loading) return;
+    try {
+      getMonthRange(value);
+      setStore('selectedMonth', value);
+    } catch (error) {
+      setErrors([error]);
+    }
+  }
+
+  async function exportTimesheet() {
+    if (store.loading || !store.initialized || !store.sites.length) return;
+    setLoading(true);
+    setOperation('export');
+    setErrors([]);
+    setStore('notice', null);
+    try {
+      const result = await createTimesheet(
+        store.sites.map((site) => ({ ...site })),
+        getMonthRange(store.selectedMonth),
+        { loadUsers, loadTimeEntries, fetchIssuesByIds },
+        store.timesheetName
+      );
+      downloadCSV(result.csv, result.filename);
+      setStore('notice', {
+        kind: result.warnings.length ? 'warning' : 'success',
+        message: `Exported ${result.rowCount} entries (${result.totalHours}h). ${result.warnings.join(' ')}`.trim(),
       });
     } catch (error) {
-      console.error(error);
-      setLoaded(false, [error]);
+      setErrors([error]);
+    } finally {
+      setOperation('');
+      setLoading(false);
     }
+  }
+
+  function navigateTabs(event) {
+    const index = tabs.findIndex((item) => item.name === tab());
+    const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+    if (next == null) return;
+    event.preventDefault();
+    setTab(tabs[next].name);
+    document.getElementById(`tab-${tabs[next].name}`).focus();
   }
 
   return (
     <div id="redmine-task-tracker">
-      <div class="tabs-menu">
-        {tabs.map((t) => (
-          <button
-            onClick={() => setTab(t.name)}
-            classList={{ 'tab-btn': true, active: t.name === tab() }}
-          >
-            {t.name}
-          </button>
-        ))}
-        <Tooltip
-          trigger={
-            <Icon
-              onClick={refresh}
-              size="20px"
-              classList={{ loading: store.loading }}
+      <header class="app-header">
+        <nav class="tabs-menu" role="tablist" aria-label="Tracker sections" onKeyDown={navigateTabs}>
+          {tabs.map((item) => (
+            <button
+              id={`tab-${item.name}`}
+              role="tab"
+              aria-selected={item.name === tab()}
+              aria-controls={`panel-${item.name}`}
+              tabIndex={item.name === tab() ? 0 : -1}
+              onClick={() => setTab(item.name)}
+              classList={{ 'tab-btn': true, active: item.name === tab() }}
             >
-              <RefreshIcon />
-            </Icon>
-          }
-        >
-          <div class="bg-sky-600 text-white rounded p-2">
-            <p>
-              {store.lastRefresh !== 0
-                ? new Date(store.lastRefresh).toLocaleString()
-                : 'Refresh data'}
-            </p>
-          </div>
-        </Tooltip>
+              {item.name}
+            </button>
+          ))}
+        </nav>
         <Icon
-          size="20px"
-          onClick={async () => {
-            try {
-              const siteIssueMap = new Map();
-              const custom_fields = new Set();
-              const entries = [];
-
-              for (const site of store.sites) {
-                const issueIds = new Set();
-                for (const entriesArr of Object.values(site.timeEntries)) {
-                  for (const entry of entriesArr) {
-                    entries.push({
-                      ...entry,
-                      spent_on: new Date(entry.spent_on).toLocaleDateString(
-                        'en-GB'
-                      ),
-                      site_url: site.url,
-                      user_id: site.user.id,
-                      user_fullname:
-                        `${site.user.firstname} ${site.user.lastname}`.trim(),
-                      user_login: site.user.login,
-                      ...(entry.custom_fields?.reduce((acc, field) => {
-                        acc[field.name] = field.value;
-                        custom_fields.add(field.name);
-                        return acc;
-                      }, {}) || {}),
-                    });
-                    issueIds.add(entry.issue_id);
-                  }
-                }
-                if (issueIds.size > 0)
-                  siteIssueMap.set(site.url, { site, issueIds });
-              }
-
-              const issuesMap = new Map();
-
-              await Promise.all(
-                Array.from(siteIssueMap.values()).map(
-                  async ({ site, issueIds }) => {
-                    const issues = await fetchIssuesByIds(
-                      site,
-                      Array.from(issueIds)
-                    );
-                    for (const issue of issues) {
-                      issuesMap.set(`${issue.id}_${site.url}`, {
-                        ...issue,
-                        _siteUrl: site.url,
-                      });
-                    }
-                  }
-                )
-              );
-
-              const entriesWithIssues = entries.map((entry) => {
-                const issue = issuesMap.get(
-                  `${entry.issue_id}_${entry.site_url}`
-                );
-                return {
-                  ...entry,
-                  issue,
-                  issue_name: `#${issue.id} ${issue.subject}`,
-                };
-              });
-              const csv = arrayToCSV(entriesWithIssues, [
-                { key: 'project', name: 'Project' },
-                { key: 'spent_on', name: 'Date' },
-                { key: 'user_id', name: 'User ID' },
-                { key: 'user_fullname', name: 'User Fullname' },
-                { key: 'user_login', name: 'User Login' },
-                { key: 'activity', name: 'Activity' },
-                { key: 'issue_name', name: 'Issue' },
-                { key: 'comments', name: 'Comments' },
-                { key: 'hours', name: 'Hours' },
-                ...Array.from(custom_fields).map((field) => ({
-                  key: field,
-                  name: field,
-                })),
-              ]);
-              downloadCSV(csv, `Timesheet (${month.from} - ${month.to}).csv`);
-            } catch (error) {
-              throw error;
-            }
-          }}
+          onClick={() => refresh()}
+          label="Refresh data"
+          title={store.lastRefresh ? `Refresh data · Last refreshed ${new Date(store.lastRefresh).toLocaleString()}` : 'Refresh data'}
+          disabled={store.loading || !store.initialized || !store.sites.length}
+          size="18px"
+          classList={{ loading: operation() === 'refresh' || operation() === 'time' }}
         >
-          <DownloadIcon />
+          <RefreshIcon />
         </Icon>
-      </div>
-      <div class="tab-content">{activeTab()?.component({ store }) || null}</div>
+      </header>
+      <span class="sr-only" role="status">{store.loading ? 'Loading Redmine data…' : ''}</span>
+      <main class="tab-content" role="tabpanel" id={`panel-${tab()}`} aria-labelledby={`tab-${tab()}`}>
+        {store.initialized && <Dynamic
+          component={tabs.find((item) => item.name === tab())?.component}
+          onMonthChange={changeMonth}
+          onExport={exportTimesheet}
+          exporting={operation() === 'export'}
+        />}
+      </main>
+      <Notification />
     </div>
   );
 }

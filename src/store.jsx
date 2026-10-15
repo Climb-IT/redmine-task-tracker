@@ -26,16 +26,22 @@ const _localStorage = {
   },
 };
 
-export const storage = chrome.storage?.local || _localStorage;
+export const storage = globalThis.chrome?.storage?.local || _localStorage;
 
 export function StoreProvider(props) {
+  const currentMonth = getCurrentMonth();
   const [state, setState] = createStore({
     sites: [],
     loading: false,
     loaded: false,
     errors: [],
     lastRefresh: 0,
-    currentMonth: getCurrentMonth(),
+    currentMonth,
+    selectedMonth: currentMonth.from.slice(0, 7),
+    timeMonth: null,
+    timesheetName: 'Timesheet',
+    initialized: false,
+    notice: null,
   });
 
   const setSites = (sites) => setState("sites", sites);
@@ -64,10 +70,23 @@ export function StoreProvider(props) {
   ];
 
   async function loadLocalStorage() {
-    setState({
-      sites: (await storage.get("sites")).sites || [],
-      lastRefresh: (await storage.get("lastRefresh")).lastRefresh || 0,
-    });
+    try {
+      const [sites, lastRefresh, timeMonth, timesheetName] = await Promise.all([
+        storage.get("sites"), storage.get("lastRefresh"),
+        storage.get("timeMonth"), storage.get("timesheetName"),
+      ]);
+      setState({
+        sites: sites.sites || [],
+        lastRefresh: lastRefresh.lastRefresh || 0,
+        timeMonth: timeMonth.timeMonth || null,
+        timesheetName: typeof timesheetName.timesheetName === "string"
+          ? timesheetName.timesheetName : "Timesheet",
+      });
+    } catch (error) {
+      setErrors([error]);
+    } finally {
+      setState("initialized", true);
+    }
   }
 
   // function onLocalStorageChanged(changes) {

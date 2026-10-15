@@ -1,4 +1,4 @@
-import { proxyUrl } from "@/utils/api";
+import { proxyUrl } from '../utils/api.js';
 
 function serializeUser(user) {
   return {

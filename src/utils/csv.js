@@ -7,7 +7,8 @@ export function arrayToCSV(data, headers) {
 }
 
 export function downloadCSV(csv, filename) {
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  // A UTF-8 BOM makes Excel detect names/comments with diacritics correctly.
+  const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -21,7 +22,10 @@ export function downloadCSV(csv, filename) {
 function parseString(value) {
   if (value == null) return "";
 
-  const stringValue = String(value);
+  // Quoting alone does not stop spreadsheet formula injection.
+  const stringValue = typeof value === "string" && /^[=+\-@\t\r]/.test(value)
+    ? `\'${value}`
+    : String(value);
   // Escape quotes and wrap in quotes if contains comma/newline/quote
   return stringValue.includes(",") ||
     stringValue.includes("\n") ||

@@ -1,4 +1,10 @@
-import { proxyUrl } from '@/utils/api';
+import { proxyUrl } from '../utils/api.js';
+
+export function directlyAssignedIssues(issues = [], userId) {
+  if (userId == null) return [];
+  return issues.filter((issue) => issue.assigned_to?.id != null
+    && String(issue.assigned_to.id) === String(userId));
+}
 
 function serializeIssue(issue, site) {
   return {
@@ -39,7 +45,7 @@ async function fetchIssues(site, userId, offset = 0, limit = 100) {
   }
 }
 
-export async function fetchIssuesByIds(site, ids, offset = 0, limit = 100) {
+async function fetchIssueBatch(site, ids, offset = 0, limit = 100) {
   try {
     const response = await fetch(
       `${proxyUrl}${site.url}/issues.json?issue_id=${ids.join(
@@ -62,7 +68,7 @@ export async function fetchIssuesByIds(site, ids, offset = 0, limit = 100) {
     // If there are more issues to fetch
     if (data.total_count > offset + limit) {
       const nextOffset = offset + limit;
-      const nextIssues = await fetchIssuesByIds(site, ids, nextOffset, limit);
+      const nextIssues = await fetchIssueBatch(site, ids, nextOffset, limit);
       issues = [...issues, ...nextIssues];
     }
 
@@ -72,10 +78,22 @@ export async function fetchIssuesByIds(site, ids, offset = 0, limit = 100) {
   }
 }
 
+export async function fetchIssuesByIds(site, ids) {
+  const uniqueIds = [...new Set(ids.filter((id) => id != null))];
+  const issues = [];
+  // Keep URLs bounded for large timesheets. Empty IDs must not request all issues.
+  for (let start = 0; start < uniqueIds.length; start += 100) {
+    issues.push(...await fetchIssueBatch(site, uniqueIds.slice(start, start + 100)));
+  }
+  return issues;
+}
+
 export default async function loadIssues(sites, users = []) {
   try {
     const promises = sites.map((site, index) =>
-      fetchIssues(site, users[index]?.id)
+      fetchIssues(site, users[index]?.id).then((issues) =>
+        directlyAssignedIssues(issues, users[index]?.id)
+      )
     );
 
     const results = await Promise.all(promises);

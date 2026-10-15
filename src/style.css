@@ -12,27 +12,51 @@ body {
 }
 
 body {
-  @apply text-slate-300;
-  background-color: #1f1f1f;
+  @apply text-slate-200;
+  background-color: #1b2029;
+  color-scheme: dark;
+  --surface: #242b36;
+  --border: #3d485a;
+  --muted: #a5b1c3;
+  --accent: #38bdf8;
 }
 
 #redmine-task-tracker {
   @apply flex flex-col h-full;
 }
 
-/* Tabs */
-
-.tabs-menu {
-  @apply p-2 flex items-center space-x-4 relative;
+/* A compact header; operation feedback never adds rows to the document. */
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
 }
 
-.tabs-menu::after {
-  content: "";
-  @apply absolute bottom-0 left-0 w-full h-[2px] bg-sky-600;
+.tabs-menu {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
 }
 
 button.icon {
-  @apply cursor-pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button.icon:not(:disabled):hover { background: var(--surface); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 button.icon svg {
@@ -46,49 +70,76 @@ button.icon.loading svg {
 }
 
 .tab-btn {
-  @apply cursor-pointer text-lg;
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--muted);
 }
 
-.tab-btn.active {
-  @apply text-sky-600;
+.tab-btn:hover { color: #f1f5f9; background: var(--surface); }
+.tab-btn.active { color: #7dd3fc; background: #16364a; }
+.tab-content { padding: 12px; min-width: 0; }
+
+.view-description, .empty-state {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 12px;
 }
 
-.tab-content {
-  @apply px-2 my-6;
-}
-
-/* Section */
-
+/* Cards and forms use one spacing scale, without floating legend gaps. */
 .section {
-  @apply relative p-2 mb-4 border rounded border-sky-600;
   --section-color: var(--color-sky-600);
-  border-color: var(--section-color);
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--section-color);
+  border-radius: 8px;
+  background: var(--surface);
+  min-width: 0;
 }
 
 .section-title {
-  @apply absolute -top-3 left-4 px-2 text-sm font-semibold;
-  background-color: #1f1f1f;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
 }
 
-label {
-  @apply mb-2;
-}
-
+.form-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.form-field label, .month-field > span { color: var(--muted); font-size: 12px; }
 input {
-  @apply px-2 py-1 rounded border border-sky-600;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #1b2029;
+  color: #f1f5f9;
+  min-width: 0;
+  font-size: 13px;
+  min-height: 36px;
 }
 
 .form-btn {
-  @apply text-base px-2 py-1 rounded border border-sky-600 cursor-pointer;
+  padding: 7px 11px;
+  border: 1px solid #1677a5;
+  border-radius: 6px;
+  color: #bae6fd;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  min-height: 36px;
 }
 
-.form-btn:hover {
-  @apply bg-sky-600 text-slate-100;
-}
-
-.form-btn:active {
-  @apply bg-sky-800 border-sky-800 text-slate-100;
-}
+.form-btn:not(:disabled):hover { background: #16445d; }
+.form-btn:not(:disabled):active { background: #155577; }
+.field-help { margin-top: 7px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.settings-actions { display: flex; justify-content: flex-end; }
+.site-list, .site-form { display: flex; flex-direction: column; gap: 12px; }
+.site-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.site-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.site-name img { flex-shrink: 0; }
+.site-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .small-btn {
   @apply px-1 py-0.5 text-xs;
@@ -138,10 +189,18 @@ input {
   --issue-link-bg-color: var(--color-green-800);
 }
 
-/* Time section */
+/* The month selector and export action are scoped to Time. */
+.time-toolbar { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.month-field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 145px; }
+.month-field input { width: 100%; cursor: pointer; font-weight: 500; }
+.month-field input:not(:disabled):hover { border-color: var(--accent); background: #202e3d; }
+.month-field input:disabled { cursor: not-allowed; opacity: 0.6; }
+.month-field input::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.8; }
+.export-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 118px; }
+.export-button svg { width: 16px; height: 16px; fill: currentColor; flex-shrink: 0; }
 
 .weeks-list {
-  @apply flex flex-col space-y-6;
+  @apply flex flex-col space-y-4;
 }
 
 .weeks-list-item {
@@ -149,11 +208,12 @@ input {
 }
 
 .week-title {
-  @apply text-base mb-2 flex items-center;
+  @apply text-xs mb-2 flex items-center justify-between;
 }
 
 .week-total {
-  @apply ml-2 text-xs text-sky-600 border border-sky-600 px-2 py-1 rounded;
+  @apply ml-2 text-xs text-sky-300 px-2 py-0.5 rounded;
+  background: #16364a;
 }
 
 .days-list {
@@ -161,7 +221,19 @@ input {
 }
 
 .days-list-item {
-  @apply flex space-x-2 space-y-2 justify-between items-center;
+  @apply flex gap-x-2 justify-between items-center;
+}
+
+.days-list-item.is-today {
+  background: #16364a;
+  border-radius: 3px;
+  outline: 1px solid #1677a5;
+  outline-offset: 3px;
+}
+
+.days-list-item.is-today .day-title {
+  color: var(--accent);
+  font-weight: 700;
 }
 
 .day-title {
@@ -173,7 +245,9 @@ input {
 }
 
 .day-total {
-  @apply w-[55px] text-xs text-sky-600 inline-flex justify-end;
+  @apply w-[55px] text-xs text-sky-300 inline-flex justify-end;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .time-bar {
@@ -190,13 +264,41 @@ input {
   @apply inline-block h-4 rounded;
   background: repeating-linear-gradient(
     45deg,
-    var(--color-sky-300),
-    var(--color-sky-300) 5px,
-    var(--color-sky-100) 5px,
-    var(--color-sky-100) 10px
+    #3b4c61,
+    #3b4c61 4px,
+    #2c3a4c 4px,
+    #2c3a4c 8px
   );
   background-size: 200% 200%;
 }
+
+/* Fixed, dismissible notifications: no reflow while loading/exporting/saving. */
+.notification {
+  position: fixed;
+  z-index: 150;
+  bottom: 12px;
+  right: 12px;
+  left: 12px;
+  max-width: 480px;
+  max-height: min(50vh, 360px);
+  overflow: auto;
+  margin-left: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #1677a5;
+  border-radius: 8px;
+  background: #183347;
+  color: #e0f2fe;
+  box-shadow: 0 8px 28px #0006;
+}
+.notification-message { flex: 1; min-width: 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.notification-message p + p { margin-top: 8px; }
+.notification-error { background: #422831; border-color: #be6777; color: #ffe4e6; }
+.notification-warning { background: #3c3423; border-color: #b99447; color: #fef3c7; }
+.notification-close { width: 24px; height: 24px; flex-shrink: 0; cursor: pointer; font-size: 21px; line-height: 1; border-radius: 4px; }
+.notification-close:hover { background: #ffffff15; }
 
 /* Modal */
 .modal {
@@ -210,12 +312,16 @@ input {
 }
 
 .modal-content {
-  @apply absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-1 bg-white text-slate-900 rounded shadow-lg p-2;
+  @apply absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-1 text-slate-100 rounded-lg shadow-lg p-4;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  max-width: 520px;
+  max-height: 90vh;
   @apply grid grid-rows-[auto_1fr_auto] overflow-auto;
   width: min(90vw, var(--modal-width));
   height: min(90vh, var(--modal-height));
 }
 
 .modal-actions {
-  @apply flex justify-end space-x-2;
+  @apply flex justify-end space-x-2 pt-4;
 }

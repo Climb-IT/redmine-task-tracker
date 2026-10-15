@@ -41,14 +41,15 @@ function Redmine(props) {
 
   return (
     <div class="redmine-site">
-      <div class="flex items-center space-x-2">
-        <div class="flex items-center space-x-2">
+      <div class="site-row">
+        <div class="site-name">
           <img src="redmine.png" alt="" class="w-4 h-4" />
           <span>{props.title || props.url || "New site"}</span>
         </div>
         <div class="flex space-x-2">
           <Icon
             onClick={() => setIsEdit(true)}
+            label={`Edit ${props.title || "site"}`}
             size="16px"
             color="var(--color-sky-600)"
           >
@@ -56,6 +57,7 @@ function Redmine(props) {
           </Icon>
           <Icon
             onClick={() => props.onDelete()}
+            label={`Remove ${props.title || "site"}`}
             size="16px"
             color="var(--color-sky-600)"
           >
@@ -68,7 +70,7 @@ function Redmine(props) {
         actions={<Button onClick={() => setIsEdit(false)}>Done</Button>}
         height="fit-content"
       >
-        <div class="flex flex-col space-y-2">
+        <div class="site-form">
           <For each={fields}>
             {(field) => (
               <Input
@@ -88,7 +90,7 @@ function Redmine(props) {
 
 function RedmineSection(props) {
   return (
-    <Section title="Redmine sites" classContent="flex flex-col my-2 space-y-4">
+    <Section title="Redmine sites" classContent="site-list">
       <For each={props.sites}>
         {(site, index) => (
           <Redmine

@@ -1,10 +1,12 @@
-import { proxyUrl } from '@/utils/api';
+import { proxyUrl } from '../utils/api.js';
 
 function serializeTimeEntry(timeEntry, site) {
   return {
     id: timeEntry.id,
-    issue_id: timeEntry.issue.id,
-    url: `${site.url}/issues/${timeEntry.issue.id}`,
+    issue_id: timeEntry.issue?.id,
+    url: timeEntry.issue?.id
+      ? `${site.url}/issues/${timeEntry.issue.id}`
+      : `${site.url}/projects/${timeEntry.project.id}/time_entries`,
     hours: timeEntry.hours,
     spent_on: timeEntry.spent_on,
     activity: timeEntry.activity.name,
@@ -37,9 +39,7 @@ async function fetchTimeEntries(site, from, to, offset = 0, limit = 100) {
     let entries = data.time_entries
       .filter(
         (entry) =>
-          !filteredProjects.includes(
-            !!entry.issue?.id && entry.project.name.toLowerCase()
-          )
+          !filteredProjects.includes(entry.project.name.toLowerCase())
       )
       .map((entry) => serializeTimeEntry(entry, site));
     // If there are more entries to fetch

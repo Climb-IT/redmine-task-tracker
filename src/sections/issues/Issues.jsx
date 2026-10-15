@@ -1,25 +1,26 @@
 import { For } from 'solid-js/web';
 import Section from '@/ui/Section';
-import { useSites } from '@/store';
+import useStore from '@/store';
+import { directlyAssignedIssues } from '@/api/issues';
 
 function getTrackerName(name) {
   return name.toLowerCase().replace(' ', '-');
 }
 
 function Issues() {
-  const [sites] = useSites();
+  const [store] = useStore();
 
   return (
     <div id="issues">
-      <For each={sites}>
+      <p class="view-description">Current issues assigned directly to you, not to your groups.</p>
+      <For each={store.sites} fallback={<p class="empty-state">Add a Redmine site in Settings, then refresh to load your assignments.</p>}>
         {(site) => (
           <Section
             title={site.title || site.url}
             color={site.color}
-            classContent="p-2"
           >
             <div class="issues-list grid grid-cols-[auto_1fr] gap-x-2 gap-y-3 items-start">
-              <For each={site.issues}>
+              <For each={directlyAssignedIssues(site.issues, site.user?.id)} fallback={<p class="text-sm text-slate-400 col-span-2">{site.user?.id ? "No directly assigned issues." : "Refresh to load your assignments."}</p>}>
                 {(issue) => (
                   <>
                     <a
@@ -28,6 +29,7 @@ function Issues() {
                         issue.tracker.name
                       )}`}
                       target="_blank"
+                      rel="noreferrer"
                     >
                       #{issue.id}
                     </a>

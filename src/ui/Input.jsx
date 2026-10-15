@@ -1,20 +1,22 @@
-import { createUniqueId } from "solid-js";
+import { createUniqueId } from 'solid-js';
 
 function Input(props) {
-  const { label, name, type, value, onChange } = props;
   const id = createUniqueId();
   return (
-    <>
-      {label && <label for={id}>{label}</label>}
+    <div class="form-field">
+      {props.label && <label for={id}>{props.label}</label>}
       <input
-        type={type}
+        type={props.type || 'text'}
         id={id}
-        name={name}
-        class="mb-2"
-        value={value}
-        onChange={onChange}
+        name={props.name}
+        value={props.value || ''}
+        placeholder={props.placeholder}
+        maxLength={props.maxLength}
+        aria-describedby={props.describedBy}
+        onInput={props.onInput}
+        onChange={props.onChange}
       />
-    </>
+    </div>
   );
 }
 
