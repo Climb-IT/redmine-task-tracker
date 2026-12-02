@@ -45,6 +45,31 @@ export function splitMonthIntoWorkWeeks(year, month, currentDay) {
   return weeks.reverse();
 }
 
+/** Shift an ISO date by whole days without going through a local timezone. */
+export function addDays(iso, days) {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().split('T')[0];
+}
+
+export function isWeekend(iso) {
+  const day = new Date(`${iso}T00:00:00Z`).getUTCDay();
+  return day === 0 || day === 6;
+}
+
+/**
+ * The calendar hides weekends, but a workweek's Monday..Sunday span still owns
+ * them. Walk back from the earliest weekday in the (newest-day-first) week to
+ * that week's Monday; a fixed -6 offset would overlap the next week whenever a
+ * month does not start on a Monday.
+ */
+export function weekSpan(week) {
+  const earliest = week[week.length - 1];
+  const dayOfWeek = new Date(`${earliest}T00:00:00Z`).getUTCDay() || 7; // Sunday counts as 7
+  const monday = addDays(earliest, -(dayOfWeek - 1));
+  return { from: monday, to: addDays(monday, 6) };
+}
+
 export function getMonthRange(value) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || Number(value.slice(0, 4)) < 1000) {
     throw new Error('Choose a valid timesheet month.');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getMonthCalendar, toLocalDateString, toLocaleDateString } from '../src/utils/datetime.js';
+import { addDays, getMonthCalendar, isWeekend, toLocalDateString, toLocaleDateString, weekSpan } from '../src/utils/datetime.js';
 
 const today = new Date(2026, 9, 15, 12); // Local date, fixed so tests never depend on the clock.
 const weekday = (day) => new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -55,4 +55,21 @@ test('local date keys use the local day even near midnight and year boundaries',
 test('date-only labels do not shift to the previous day in negative UTC timezones', () => {
   assert.equal(toLocaleDateString('2026-09-01', 'en-GB'), '01/09/2026');
   assert.equal(toLocaleDateString('2026-09-01', 'en-US', { weekday: 'short' }), 'Tue');
+});
+
+test('workweek spans and weekend detection do not shift through a timezone', () => {
+  assert.equal(addDays('2026-09-30', 1), '2026-10-01');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDays('2026-03-01', -1), '2026-02-28');
+  assert.equal(isWeekend('2026-11-07'), true); // Saturday
+  assert.equal(isWeekend('2026-11-08'), true); // Sunday
+  assert.equal(isWeekend('2026-11-09'), false); // Monday
+  // The calendar stores each week newest-day-first: [Friday ... Monday].
+  assert.deepEqual(weekSpan(['2026-11-06', '2026-11-05', '2026-11-04', '2026-11-03', '2026-11-02']), {
+    from: '2026-11-02',
+    to: '2026-11-08',
+  });
+  // October 2026 starts on Thursday: the first week must still begin on Monday,
+  // otherwise it would overlap the following week.
+  assert.deepEqual(weekSpan(['2026-10-02', '2026-10-01']), { from: '2026-09-28', to: '2026-10-04' });
 });

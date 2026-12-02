@@ -1,4 +1,5 @@
 import { proxyUrl } from '../utils/api.js';
+import { mapWithConcurrency } from '../utils/concurrency.js';
 
 function serializeTimeEntry(timeEntry, site) {
   return {
@@ -16,46 +17,41 @@ function serializeTimeEntry(timeEntry, site) {
   };
 }
 
-async function fetchTimeEntries(site, from, to, offset = 0, limit = 100) {
+async function fetchTimeEntriesPage(site, from, to, offset, limit) {
+  const response = await fetch(
+    `${proxyUrl}${site.url}/time_entries.json?user_id=me&sort=updated_on:desc&from=${from}&to=${to}&offset=${offset}&limit=${limit}`,
+    {
+      headers: {
+        'X-Redmine-API-Key': site.apiKey,
+      },
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`HTTP error! status: ${response.status}`);
+  }
+
+  const data = await response.json();
+  const filteredProjects =
+    site.filteredProjects?.split(',').map((p) => p.trim().toLowerCase()) || [];
+
+  return {
+    entries: (Array.isArray(data?.time_entries) ? data.time_entries : [])
+      .filter((entry) => !filteredProjects.includes(entry.project.name.toLowerCase()))
+      .map((entry) => serializeTimeEntry(entry, site)),
+    total: Number(data?.total_count) || 0,
+  };
+}
+
+async function fetchTimeEntries(site, from, to, limit = 100) {
   try {
-    const response = await fetch(
-      `${proxyUrl}${site.url}/time_entries.json?user_id=me&sort=updated_on:desc&from=${from}&to=${to}&offset=${offset}&limit=${limit}`,
-      {
-        headers: {
-          'X-Redmine-API-Key': site.apiKey,
-        },
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-
-    const data = await response.json();
-    const filteredProjects =
-      site.filteredProjects?.split(',').map((p) => p.trim().toLowerCase()) ||
-      [];
-
-    let entries = data.time_entries
-      .filter(
-        (entry) =>
-          !filteredProjects.includes(entry.project.name.toLowerCase())
-      )
-      .map((entry) => serializeTimeEntry(entry, site));
-    // If there are more entries to fetch
-    if (data.total_count > offset + limit) {
-      const nextOffset = offset + limit;
-      const nextEntries = await fetchTimeEntries(
-        site,
-        from,
-        to,
-        nextOffset,
-        limit
-      );
-      entries = [...entries, ...nextEntries];
-    }
-
-    return entries;
+    // Page 0 reports the total, so the remaining pages can go out together.
+    const first = await fetchTimeEntriesPage(site, from, to, 0, limit);
+    const count = Math.max(first.total, first.entries.length);
+    const offsets = [];
+    for (let offset = limit; offset < count; offset += limit) offsets.push(offset);
+    const pages = await mapWithConcurrency(offsets, (offset) => fetchTimeEntriesPage(site, from, to, offset, limit));
+    return [...first.entries, ...pages.flatMap((page) => page.entries)];
   } catch (error) {
     throw new Error(`Error fetching time entries from ${site.url}: ${error}`);
   }

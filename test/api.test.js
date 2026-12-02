@@ -33,7 +33,12 @@ test('direct assignment excludes groups, other users and unassigned issues, incl
   ];
   assert.deepEqual(directlyAssignedIssues(issues, '11').map((i) => i.id), [1]);
   assert.deepEqual(directlyAssignedIssues(issues, undefined), []);
+  // A cache written by an older build may hold an object, which must not crash the view.
+  assert.deepEqual(directlyAssignedIssues({ issues }, '11'), []);
+  assert.deepEqual(directlyAssignedIssues(undefined, '11'), []);
   assert.deepEqual(directlyAssignedIssues(undefined, 11), []);
+  // A cached entry can be null after a partial write.
+  assert.deepEqual(directlyAssignedIssues([null, ...issues], '11').map((i) => i.id), [1]);
 });
 
 test('issues query uses each site user ID and filters every page defensively', async (t) => {
@@ -79,6 +84,33 @@ test('empty issue IDs never accidentally fetch all issues', async (t) => {
   const calls = respond(t, () => { throw new Error('Should not request'); });
   assert.deepEqual(await fetchIssuesByIds(site, []), []);
   assert.equal(calls.length, 0);
+});
+
+test('fetches remaining pages together and keeps them in order', async (t) => {
+  const calls = respond(t, (url) => {
+    const offset = Number(url.searchParams.get('offset') || 0);
+    const limit = Number(url.searchParams.get('limit') || 100);
+    return {
+      total_count: 250,
+      issues: Array.from({ length: Math.min(limit, 250 - offset) }, (_, index) => ({
+        id: offset + index + 1,
+        assigned_to: { id: 11 },
+      })),
+    };
+  });
+  const issues = await loadIssues([site], [{ id: 11 }]);
+  assert.equal(issues[0].length, 250);
+  assert.deepEqual(issues[0].slice(0, 2).map((issue) => issue.id), [1, 2]);
+  assert.equal(issues[0].at(-1).id, 250);
+  // page 0 first (it carries total_count), then the remaining offsets
+  assert.deepEqual(calls.map((call) => Number(call.url.searchParams.get('offset'))), [0, 100, 200]);
+});
+
+test('a non-list issue body degrades to an empty batch instead of throwing', async (t) => {
+  respond(t, () => null);
+  assert.deepEqual(await fetchIssuesByIds(site, [7]), []);
+  respond(t, () => ({}));
+  assert.deepEqual(await fetchIssuesByIds(site, [7]), []);
 });
 
 test('issue lookup deduplicates and chunks large ID lists, including closed issues', async (t) => {
