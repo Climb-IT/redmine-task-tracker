@@ -1,4 +1,8 @@
 import { arrayToCSV } from './csv.js';
+import { EXPORT_FORMATS, sanitizeCsvDelimiter } from './formats.js';
+import { mapWithConcurrency } from './concurrency.js';
+import { summarize } from './summary.js';
+import { buildTimesheetPDF } from './pdf.js';
 
 const BASE_HEADERS = [
   { key: 'project', name: 'Project' },
@@ -8,21 +12,30 @@ const BASE_HEADERS = [
   { key: 'user_login', name: 'User Login' },
   { key: 'activity', name: 'Activity' },
   { key: 'issue_name', name: 'Issue' },
-  { key: 'comments', name: 'Comments' },
   { key: 'hours', name: 'Hours' },
 ];
 
-export function timesheetFilename(from, to, name) {
+// Billing bookkeeping columns the timesheet report never shows, in any format.
+// Matched case-insensitively against the Redmine custom-field name.
+const DROPPED_FIELDS = new Set(['payment performed class', 'invoiced', 'billable']);
+const normalizeFieldName = (name) => String(name ?? '').trim().toLowerCase();
+
+export function timesheetFilename(from, to, name, extension = 'csv') {
   const prefix = (name?.trim() || 'Timesheet')
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
     .replace(/[. ]+$/, '') || 'Timesheet';
-  return `${prefix} (${from} - ${to}).csv`;
+  return `${prefix} (${from} - ${to}).${extension}`;
 }
 
 // Fetch the requested period rather than trusting a potentially stale browser cache.
 // Dependencies are explicit so the full export flow can be tested without a browser.
-export async function createTimesheet(sites, { from, to }, api, name) {
+export async function createTimesheet(sites, { from, to }, api, name, {
+  formats = EXPORT_FORMATS,
+  csvDelimiter = ',',
+} = {}) {
   if (!sites.length) throw new Error('Configure a Redmine site before exporting.');
+  const wanted = EXPORT_FORMATS.filter((format) => formats.includes(format));
+  if (!wanted.length) throw new Error('Choose at least one export format: CSV or PDF.');
 
   const [users, timeEntries] = await Promise.all([
     api.loadUsers(sites),
@@ -33,8 +46,9 @@ export async function createTimesheet(sites, { from, to }, api, name) {
   const warnings = [];
   let totalHours = 0;
 
-  // Iterating sites, not network completion order, preserves configured site order.
-  for (const [index, site] of sites.entries()) {
+  // Read the configured sites in order, then look issue subjects up for all of
+  // them at once; the report itself is still built in configuration order.
+  const prepared = sites.map((site, index) => {
     const user = users[index];
     if (!user?.id) {
       throw new Error(`Could not load your Redmine user for ${site.title || site.url}.`);
@@ -45,8 +59,21 @@ export async function createTimesheet(sites, { from, to }, api, name) {
         || (Number(a.issue_id) || 0) - (Number(b.issue_id) || 0)
         || (Number(a.id) || 0) - (Number(b.id) || 0));
     const ids = [...new Set(entries.map((entry) => entry.issue_id).filter((id) => id != null))];
-    const issues = ids.length ? await api.fetchIssuesByIds(site, ids) : [];
-    const issuesById = new Map(issues.map((issue) => [Number(issue.id), issue]));
+    return { site, user, entries, ids };
+  });
+  const summary = summarize(prepared.flatMap((item, index) => item.entries.map((entry) => ({
+    siteIndex: index,
+    siteLabel: item.site.title || item.site.url,
+    project: entry.project,
+    activity: entry.activity,
+    hours: entry.hours,
+  }))));
+
+  const issueLists = await mapWithConcurrency(prepared, (item) =>
+    (item.ids.length ? api.fetchIssuesByIds(item.site, item.ids) : Promise.resolve([])));
+
+  for (const [index, { site, user, entries, ids }] of prepared.entries()) {
+    const issuesById = new Map(issueLists[index].map((issue) => [Number(issue.id), issue]));
     const missingIds = ids.filter((id) => !issuesById.has(Number(id)));
     if (missingIds.length) {
       warnings.push(`${site.title || site.url}: issue details unavailable for ${missingIds.map((id) => `#${id}`).join(', ')}. Their time entries are still included.`);
@@ -67,10 +94,10 @@ export async function createTimesheet(sites, { from, to }, api, name) {
         user_login: user.login,
         activity: entry.activity,
         issue_name: entry.issue_id == null ? '' : `#${entry.issue_id}${issue?.subject ? ` ${issue.subject}` : ''}`,
-        comments: entry.comments,
         hours,
       };
       for (const field of entry.custom_fields || []) {
+        if (DROPPED_FIELDS.has(normalizeFieldName(field.name))) continue;
         // Namespaced keys prevent custom fields like "hours" overwriting core data.
         if (!customFields.has(field.name)) customFields.set(field.name, `custom_${customFields.size}`);
         row[customFields.get(field.name)] = Array.isArray(field.value) ? field.value.join('; ') : field.value;
@@ -98,8 +125,25 @@ export async function createTimesheet(sites, { from, to }, api, name) {
     { key: 'total_hours', name: 'Total (h)' },
   ];
   return {
-    csv: arrayToCSV([...rows, { total_hours: totalHours }], headers),
+    csv: wanted.includes('csv')
+      ? arrayToCSV([...rows, { total_hours: totalHours }], headers, sanitizeCsvDelimiter(csvDelimiter))
+      : undefined,
+    // Both files come from the same fetched rows, so their contents always agree.
+    pdf: wanted.includes('pdf')
+      ? buildTimesheetPDF({
+        headers,
+        rows,
+        totalHours,
+        rowCount: rows.length,
+        from,
+        to,
+        title: name?.trim() || 'Timesheet',
+        summary,
+      })
+      : undefined,
     filename: timesheetFilename(from, to, name),
+    pdfFilename: timesheetFilename(from, to, name, 'pdf'),
+    summary,
     warnings,
     rowCount: rows.length,
     totalHours,

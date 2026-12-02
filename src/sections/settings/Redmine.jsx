@@ -67,6 +67,8 @@ function Redmine(props) {
       </div>
       <Modal
         open={isEdit()}
+        header={`Edit ${props.title || props.url || "site"}`}
+        onClose={() => setIsEdit(false)}
         actions={<Button onClick={() => setIsEdit(false)}>Done</Button>}
         height="fit-content"
       >
@@ -78,7 +80,7 @@ function Redmine(props) {
                 name={field.name}
                 type={field.type}
                 value={getValue(field.name)}
-                onChange={(e) => props.onChange(field.name, e.target.value)}
+                onInput={(e) => props.onChange(field.name, e.target.value)}
               />
             )}
           </For>

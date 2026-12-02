@@ -1,7 +1,11 @@
-export function arrayToCSV(data, headers) {
-  const csvHeaders = headers.map((h) => parseString(h.name)).join(",");
+import { downloadBlob } from "./download.js";
+
+// `delimiter` is a settings choice: Excel in a locale with decimal commas needs
+// semicolons before it will split the columns.
+export function arrayToCSV(data, headers, delimiter = ",") {
+  const csvHeaders = headers.map((h) => parseString(h.name, delimiter)).join(delimiter);
   const csvRows = data.map((row) =>
-    headers.map((h) => parseString(row[h.key])).join(",")
+    headers.map((h) => parseString(row[h.key], delimiter)).join(delimiter)
   );
   return [csvHeaders, ...csvRows].join("\n");
 }
@@ -9,17 +13,10 @@ export function arrayToCSV(data, headers) {
 export function downloadCSV(csv, filename) {
   // A UTF-8 BOM makes Excel detect names/comments with diacritics correctly.
   const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link); // Important for Firefox
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, filename);
 }
 
-function parseString(value) {
+function parseString(value, delimiter = ",") {
   if (value == null) return "";
 
   // Quoting alone does not stop spreadsheet formula injection.
@@ -27,7 +24,7 @@ function parseString(value) {
     ? `\'${value}`
     : String(value);
   // Escape quotes and wrap in quotes if contains comma/newline/quote
-  return stringValue.includes(",") ||
+  return stringValue.includes(delimiter) ||
     stringValue.includes("\n") ||
     stringValue.includes('"') ||
     /\s/.test(stringValue)

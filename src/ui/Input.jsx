@@ -12,6 +12,9 @@ function Input(props) {
         value={props.value || ''}
         placeholder={props.placeholder}
         maxLength={props.maxLength}
+        min={props.min}
+        max={props.max}
+        step={props.step}
         aria-describedby={props.describedBy}
         onInput={props.onInput}
         onChange={props.onChange}

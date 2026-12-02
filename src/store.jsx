@@ -1,4 +1,8 @@
 import { createContext, useContext, onMount } from "solid-js";
+import { sanitizeSites } from "./utils/sites";
+import { sanitizeCsvDelimiter, sanitizeExportFormats } from "./utils/formats";
+import { DEFAULT_DAILY_TARGET, sanitizeDailyTarget } from "./utils/timeTotals";
+import { sanitizeRecentIssues } from "./utils/recent";
 import { createStore } from "solid-js/store";
 import { getCurrentMonth } from "./utils";
 
@@ -40,6 +44,10 @@ export function StoreProvider(props) {
     selectedMonth: currentMonth.from.slice(0, 7),
     timeMonth: null,
     timesheetName: 'Timesheet',
+    exportFormats: { csv: true, pdf: true },
+    csvDelimiter: ',',
+    dailyTarget: DEFAULT_DAILY_TARGET,
+    recentIssues: {},
     initialized: false,
     notice: null,
   });
@@ -71,16 +79,22 @@ export function StoreProvider(props) {
 
   async function loadLocalStorage() {
     try {
-      const [sites, lastRefresh, timeMonth, timesheetName] = await Promise.all([
+      const [sites, lastRefresh, timeMonth, timesheetName, exportFormats, csvDelimiter, dailyTarget, recent] = await Promise.all([
         storage.get("sites"), storage.get("lastRefresh"),
         storage.get("timeMonth"), storage.get("timesheetName"),
+        storage.get("exportFormats"), storage.get("csvDelimiter"),
+        storage.get("dailyTarget"), storage.get("recentIssues"),
       ]);
       setState({
-        sites: sites.sites || [],
+        sites: sanitizeSites(sites.sites),
         lastRefresh: lastRefresh.lastRefresh || 0,
         timeMonth: timeMonth.timeMonth || null,
         timesheetName: typeof timesheetName.timesheetName === "string"
           ? timesheetName.timesheetName : "Timesheet",
+        exportFormats: sanitizeExportFormats(exportFormats.exportFormats),
+        csvDelimiter: sanitizeCsvDelimiter(csvDelimiter.csvDelimiter),
+        dailyTarget: sanitizeDailyTarget(dailyTarget.dailyTarget),
+        recentIssues: sanitizeRecentIssues(recent.recentIssues),
       });
     } catch (error) {
       setErrors([error]);

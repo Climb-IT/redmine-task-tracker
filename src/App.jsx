@@ -6,9 +6,11 @@ import Notification from './ui/Notification';
 import { loadUsers, loadIssues, loadTimeEntries, fetchIssuesByIds } from './api';
 import useStore, { storage } from './store';
 import RefreshIcon from '@/assets/Refresh';
-import { downloadCSV } from './utils';
+import { downloadCSV, downloadPDF } from './utils';
 import { getMonthRange } from './utils/datetime';
 import { createTimesheet } from './utils/timesheet';
+import { EXPORT_FORMATS } from './utils/formats';
+import { mergeRecent, recentKey } from './utils/recent';
 
 const tabs = [
   { name: 'Issues', component: Issues },
@@ -37,6 +39,23 @@ function App() {
         timeOnly ? sites.map((site) => site.issues) : loadIssues(sites, users),
         loadTimeEntries(sites, from, to),
       ]);
+      // Remember every issue that received time, so umbrella tickets you bill
+      // weekly stay one click away even though Redmine never assigns them.
+      const recentIssues = { ...store.recentIssues };
+      sites.forEach((site, index) => {
+        const key = recentKey(site.url, users[index]?.id ?? site.user?.id);
+        const subjects = new Map((issues[index] || []).map((issue) => [Number(issue.id), issue.subject]));
+        const additions = Object.values(timeEntries[index] || {}).flat()
+          .filter((entry) => entry.issue_id != null)
+          .map((entry) => ({
+            id: entry.issue_id,
+            project: entry.project,
+            lastUsed: entry.spent_on,
+            subject: subjects.get(Number(entry.issue_id)) || '',
+          }));
+        recentIssues[key] = mergeRecent(recentIssues[key], additions);
+      });
+
       const updated = {
         sites: sites.map((site, index) => ({
           ...site,
@@ -45,6 +64,7 @@ function App() {
           timeEntries: timeEntries[index],
         })),
         timeMonth: month,
+        recentIssues,
         ...(!timeOnly && { lastRefresh: Date.now() }),
       };
       await storage.set(updated);
@@ -89,16 +109,20 @@ function App() {
     setErrors([]);
     setStore('notice', null);
     try {
+      // Only the formats enabled in Settings are built and downloaded.
+      const formats = EXPORT_FORMATS.filter((format) => store.exportFormats[format]);
       const result = await createTimesheet(
         store.sites.map((site) => ({ ...site })),
         getMonthRange(store.selectedMonth),
         { loadUsers, loadTimeEntries, fetchIssuesByIds },
-        store.timesheetName
+        store.timesheetName,
+        { formats, csvDelimiter: store.csvDelimiter }
       );
-      downloadCSV(result.csv, result.filename);
+      if (formats.includes('csv')) downloadCSV(result.csv, result.filename);
+      if (formats.includes('pdf')) downloadPDF(result.pdf, result.pdfFilename);
       setStore('notice', {
         kind: result.warnings.length ? 'warning' : 'success',
-        message: `Exported ${result.rowCount} entries (${result.totalHours}h). ${result.warnings.join(' ')}`.trim(),
+        message: `Exported ${result.rowCount} entries (${result.totalHours}h) as ${formats.map((format) => format.toUpperCase()).join(' and ')}. ${result.warnings.join(' ')}`.trim(),
       });
     } catch (error) {
       setErrors([error]);
