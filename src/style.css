@@ -134,6 +134,10 @@ input {
 .form-btn:not(:disabled):hover { background: #16445d; }
 .form-btn:not(:disabled):active { background: #155577; }
 .field-help { margin-top: 7px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.format-field { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 12px; border: 0; padding: 0; }
+.format-field legend { width: 100%; padding: 0; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+.format-option { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.format-option input { width: 14px; height: 14px; margin: 0; accent-color: var(--color-sky-600); cursor: pointer; }
 .settings-actions { display: flex; justify-content: flex-end; }
 .site-list, .site-form { display: flex; flex-direction: column; gap: 12px; }
 .site-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -189,90 +193,81 @@ input {
   --issue-link-bg-color: var(--color-green-800);
 }
 
-/* The month selector and export action are scoped to Time. */
-.time-toolbar { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.month-field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 145px; }
-.month-field input { width: 100%; cursor: pointer; font-weight: 500; }
-.month-field input:not(:disabled):hover { border-color: var(--accent); background: #202e3d; }
-.month-field input:disabled { cursor: not-allowed; opacity: 0.6; }
-.month-field input::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.8; }
-.export-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 118px; }
+/* Time: toolbar, month picker, month strip, week/day bars, hours summary. */
+.time-toolbar { display: flex; align-items: center; gap: 8px; }
+.month-nav { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.month-step { width: 32px; height: 32px; flex-shrink: 0; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 15px; line-height: 1; }
+.month-step:not(:disabled):hover { border-color: var(--accent); color: #e2e8f0; }
+.month-picker { position: relative; flex: 1; min-width: 0; }
+.month-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: #e2e8f0; font-size: 13px; font-weight: 500; }
+.month-trigger > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.month-trigger:not(:disabled):hover { border-color: var(--accent); }
+.month-caret { color: var(--muted); font-size: 10px; }
+.month-popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: min(288px, calc(100vw - 24px)); padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); box-shadow: 0 12px 30px rgb(0 0 0 / 45%); }
+.month-popover-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.month-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.month-cell { height: 32px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: #e2e8f0; font-size: 12px; }
+.month-cell:not(:disabled):hover { background: #202e3d; }
+.month-cell[aria-pressed="true"] { background: var(--accent); color: #0b1a26; font-weight: 600; }
+.month-cell[aria-current="date"]:not([aria-pressed="true"]) { border-color: var(--accent); }
+.month-this { width: 100%; height: 30px; margin-top: 8px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 12px; }
+.month-this:not(:disabled):hover { border-color: var(--accent); color: #e2e8f0; }
+.export-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 92px; }
 .export-button svg { width: 16px; height: 16px; fill: currentColor; flex-shrink: 0; }
+.month-strip { display: flex; align-items: baseline; gap: 6px; margin: 12px 0; font-size: 13px; color: var(--muted); }
+.month-strip strong { font-size: 14px; color: #e2e8f0; font-variant-numeric: tabular-nums; }
+.strip-short { color: #f0a03c; }
+.time-panel { margin-bottom: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.weeks-list { display: flex; flex-direction: column; gap: 16px; }
+.week-header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+.week-numbers { display: inline-flex; align-items: baseline; gap: 10px; }
+.week-short { color: #f0a03c; }
+.week-total { font-size: 13px; font-weight: 600; color: #e2e8f0; font-variant-numeric: tabular-nums; }
+.days-list { display: flex; flex-direction: column; gap: 6px; }
+.day-row { display: grid; grid-template-columns: 36px 40px 1fr 34px; align-items: center; gap: 6px; }
+.day-name { font-size: 12px; color: var(--muted); }
+.day-name.is-today { color: var(--accent); font-weight: 600; }
+.day-hours { font-size: 12px; color: #e2e8f0; text-align: right; font-variant-numeric: tabular-nums; }
+.day-hours.is-short { color: #f0a03c; }
+.day-hours.is-future { color: var(--muted); }
+.day-row.is-today .day-hours { color: var(--accent); }
+.day-bar { min-width: 0; }
+.bar-track { position: relative; height: 14px; border-radius: 4px; background: #1b222c; }
+.bar-fill { position: absolute; top: 0; bottom: 0; left: 0; display: flex; gap: 1px; overflow: hidden; border-radius: 4px; }
+.bar-segment { display: block; height: 100%; background: var(--bar-color); }
+.bar-under { position: absolute; top: 0; bottom: 0; border: 1px dashed rgb(240 160 60 / 55%); border-radius: 3px; pointer-events: none; }
+.day-over { font-size: 11px; color: #f0a03c; text-align: right; font-variant-numeric: tabular-nums; }
 
-.weeks-list {
-  @apply flex flex-col space-y-4;
-}
 
-.weeks-list-item {
-  @apply block;
-}
+/* Issues search + recently logged */
+.issues-search { margin-bottom: 10px; }
+.recent-block { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.issues-group-heading { margin-bottom: 8px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.recent-heading { margin-bottom: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.recent-hint { margin: -4px 0 8px; font-size: 11px; color: var(--muted); }
+.recent-list { display: flex; flex-direction: column; gap: 6px; }
+.recent-row { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; }
+.recent-subject { overflow: hidden; font-size: 13px; color: #e2e8f0; text-overflow: ellipsis; white-space: nowrap; }
+.recent-meta { font-size: 11px; color: var(--muted); }
 
-.week-title {
-  @apply text-xs mb-2 flex items-center justify-between;
-}
+/* Hours summary */
+.summary { display: flex; flex-direction: column; gap: 10px; }
+.summary-group { display: flex; flex-direction: column; gap: 5px; }
+.summary-site-bar { height: 6px; margin-left: 14px; border-radius: 3px; }
+.summary-heading { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.summary-site { display: grid; grid-template-columns: 8px 1fr auto 44px; align-items: baseline; gap: 6px; font-size: 12px; font-weight: 600; color: #e2e8f0; }
+.summary-dot { width: 8px; height: 8px; border-radius: 50%; align-self: center; }
+.summary-row { display: flex; flex-direction: column; gap: 3px; padding-left: 14px; }
+.summary-row.is-single-site { padding-left: 0; }
+.summary-line { display: grid; grid-template-columns: 1fr auto 44px; align-items: baseline; gap: 6px; font-size: 12px; color: var(--muted); }
+.summary-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary-hours { text-align: right; font-variant-numeric: tabular-nums; }
+.summary-share { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.summary-bar { display: block; height: 6px; border-radius: 3px; background: var(--row-color, var(--muted)); }
+.summary-bar.is-neutral { background: var(--muted); }
+.summary-single { font-size: 12px; color: var(--muted); }
 
-.week-total {
-  @apply ml-2 text-xs text-sky-300 px-2 py-0.5 rounded;
-  background: #16364a;
-}
-
-.days-list {
-  @apply flex flex-col space-y-2;
-}
-
-.days-list-item {
-  @apply flex gap-x-2 justify-between items-center;
-}
-
-.days-list-item.is-today {
-  background: #16364a;
-  border-radius: 3px;
-  outline: 1px solid #1677a5;
-  outline-offset: 3px;
-}
-
-.days-list-item.is-today .day-title {
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.day-title {
-  @apply w-[30px] text-sm m-0;
-}
-
-.day-time {
-  @apply w-full flex items-center space-x-2;
-}
-
-.day-total {
-  @apply w-[55px] text-xs text-sky-300 inline-flex justify-end;
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.time-bar {
-  @apply w-full h-4 flex space-x-0.5;
-}
-
-.time-bar-fill {
-  @apply inline-block h-4 bg-sky-600 rounded;
-  --time-bar-fill-color: var(--color-sky-600);
-  background-color: var(--time-bar-fill-color);
-}
-
-.time-bar-fill-rest {
-  @apply inline-block h-4 rounded;
-  background: repeating-linear-gradient(
-    45deg,
-    #3b4c61,
-    #3b4c61 4px,
-    #2c3a4c 4px,
-    #2c3a4c 8px
-  );
-  background-size: 200% 200%;
-}
-
-/* Fixed, dismissible notifications: no reflow while loading/exporting/saving. */
+/* Fixed, dismissible feedback; never part of the document flow. */
 .notification {
   position: fixed;
   z-index: 150;
@@ -300,7 +295,6 @@ input {
 .notification-close { width: 24px; height: 24px; flex-shrink: 0; cursor: pointer; font-size: 21px; line-height: 1; border-radius: 4px; }
 .notification-close:hover { background: #ffffff15; }
 
-/* Modal */
 .modal {
   @apply fixed top-0 left-0 z-200 w-screen h-screen;
   --modal-width: 800px;
@@ -324,4 +318,10 @@ input {
 
 .modal-actions {
   @apply flex justify-end space-x-2 pt-4;
+}
+
+/* Narrow side panel: keep the toolbar on one line. */
+@media (max-width: 360px) {
+  .export-button { min-width: 34px; padding: 7px 9px; }
+  .export-button span { display: none; }
 }
