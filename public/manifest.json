@@ -15,10 +15,11 @@
   "background": {
     "service_worker": "background.js"
   },
-  "oauth2": {
-    "client_id": "758388732169-q35lh3a1n93gccb1fmu36i2kijv4n8ad.apps.googleusercontent.com",
-    "scopes": ["https://www.googleapis.com/auth/calendar.readonly"]
-  },
-  "permissions": ["identity", "storage", "sidePanel"],
-  "host_permissions": ["<all_urls>"]
+  "permissions": [
+    "storage",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ]
 }
